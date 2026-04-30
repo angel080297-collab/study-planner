@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>引導式學習計畫 - 自動記憶版</title>
+<style>
+  body{font-family:"Microsoft JhengHei",Arial,sans-serif;padding:20px;line-height:1.5;background:#f0f2f5;max-width:800px;margin:auto}
+  .card{border-radius:12px;padding:25px;margin-bottom:15px;background:#fff;box-shadow:0 4px 6px rgba(0,0,0,0.05)}
+  .step-content { display: none; }
+  .step-content.active { display: block; }
+  .step-indicator { display: flex; justify-content: space-between; margin-bottom: 30px; position: relative; }
+  .step-indicator::before { content: ''; position: absolute; top: 50%; left: 0; right: 0; height: 2px; background: #e2e8f0; z-index: 1; transform: translateY(-50%); }
+  .step-dot { width: 35px; height: 35px; background: #fff; border: 2px solid #e2e8f0; border-radius: 50%; display: flex; align-items: center; justify-content: center; z-index: 2; font-weight: bold; color: #64748b; }
+  .step-dot.active { border-color: #2563eb; color: #2563eb; background: #eff6ff; }
+  #subjects { display: flex; flex-direction: column; gap: 8px; }
+  .subject-row { display: grid; grid-template-columns: 30px 30px 1fr 130px 50px; gap: 8px; align-items: center; background: #fff; border: 1px solid #ddd; padding: 10px; border-radius: 8px; }
+  .drag-handle { cursor: grab; text-align: center; color: #94a3b8; font-size: 18px; }
+  .priority-tag { background: #f1f5f9; text-align: center; border-radius: 6px; font-weight: bold; color: #475569; }
+  .btn-group { display: flex; gap: 10px; margin-top: 25px; }
+  button { cursor: pointer; border: none; border-radius: 8px; padding: 12px 20px; font-weight: bold; }
+  .btn-next { background: #2563eb; color: #fff; flex: 2; }
+  .btn-prev { background: #e2e8f0; color: #475569; flex: 1; }
+  .btn-add { background: #f8fafc; border: 1px dashed #cbd5e1; width: 100%; margin-top: 10px; }
+  .btn-export { background: #7c3aed; color: #fff; margin-top: 15px; width: 100%; }
+  input, select { padding: 10px; border: 1px solid #ddd; border-radius: 6px; }
+  .limit-input { width: 55px; text-align: center; font-weight: bold; color: #2563eb; }
+  .hour-input { width: 80px; font-size: 1.1em; text-align: center; border: 2px solid #2563eb; }
+  .month-picker { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 15px 0; }
+  .month-chip { border: 1px solid #ddd; padding: 10px; text-align: center; border-radius: 8px; cursor: pointer; background: #fff; }
+  .month-chip.selected { background: #2563eb; color: #fff; border-color: #2563eb; }
+  #setupDays { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; margin-top: 15px; }
+  .day-chip { border: 1px solid #ddd; border-radius: 8px; padding: 10px; cursor: pointer; text-align: center; background: #fff; font-size: 12px; }
+  .day-chip.skip { background: #fee2e2; border-color: #fca5a5; color: #991b1b; font-weight: bold; }
+  .month-container { margin-top: 30px; background: #fff; border-radius: 12px; border: 1px solid #e2e8f0; overflow: hidden; }
+  .month-title { background: #f8fafc; padding: 15px; text-align: center; border-bottom: 1px solid #e2e8f0; margin: 0; }
+  .week-header { display: grid; grid-template-columns: repeat(7, 1fr); background: #f1f5f9; font-weight: bold; text-align: center; padding: 5px 0; }
+  .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 1px; background: #e2e8f0; }
+  .day-cell { min-height: 100px; padding: 8px; background: #fff; display: flex; flex-direction: column; gap: 5px; }
+  .task { font-size: 11px; padding: 4px; background: #eff6ff; border-radius: 6px; border: 1px solid #dbeafe; cursor: pointer; }
+  .task.completed { text-decoration: line-through; background: #dcfce7; opacity: 0.7; }
+  .progress-wrap { height: 15px; background: #eee; border-radius: 10px; overflow: hidden; margin: 10px 0; }
+  #progressBar { height: 100%; width: 0%; background: #22c55e; transition: 0.5s; }
+</style>
+</head>
+<body>
+<div class="step-indicator">
+  <div class="step-dot active" id="dot-1">1</div>
+  <div class="step-dot" id="dot-2">2</div>
+  <div class="step-dot" id="dot-3">3</div>
+</div>
+<div class="card">
+  <div id="step-1" class="step-content active">
+    <h3>Q1: 設定科目與頻率</h3>
+    <div id="subjects"></div>
+    <button class="btn-add" onclick="addSubjectRow()">＋ 新增科目</button>
+    <div class="btn-group"><button class="btn-next" onclick="validateStep1()">確認並下一步</button></div>
+  </div>
+  <div id="step-2" class="step-content">
+    <h3>Q2: 選擇月份與每日時數</h3>
+    <div style="margin-bottom: 15px;">年份：<select id="yearSelect" onchange="resetMonthSelection()"></select></div>
+    <div class="month-picker" id="monthPicker"></div>
+    <label>每日讀書小時 (整數或 .5)：<br><input type="number" id="dailyHours" value="2" min="0.5" max="24" step="0.5" class="hour-input"></label>
+    <div class="btn-group"><button class="btn-prev" onclick="goToStep(1)">回上一步</button><button class="btn-next" onclick="validateStep2()">確認並下一步</button></div>
+  </div>
+  <div id="step-3" class="step-content">
+    <h3>Q3: 哪些日期要休息？</h3>
+    <div id="setupDays"></div>
+    <div class="btn-group"><button class="btn-prev" onclick="goToStep(2)">回上一步</button><button class="btn-next" style="background:#059669;" onclick="generatePlan()">完成並生成計畫表</button></div>
+  </div>
+</div>
+<div id="resultArea" style="display:none;">
+  <div class="card"><div id="summary"></div><div class="progress-wrap"><div id="progressBar"></div></div><div id="progressText" style="font-size:14px; font-weight:bold;"></div><button class="btn-export" onclick="exportToICS()">📥 導出至行事曆 (.ics)</button></div>
+  <div id="plan"></div>
+</div>
+<script>
+let currentStep = 1; let globalSchedule = {}; const state = { noStudy: new Set(), selectedMonths: new Set(), totalMin: 0, doneMin: 0 };
+const yearSel = document.getElementById('yearSelect'); const now = new Date();
+for(let i=0; i<5; i++) yearSel.add(new Option(now.getFullYear()+i, now.getFullYear()+i));
+function initMonthPicker() {
+  const container = document.getElementById('monthPicker');
+  for(let i=1; i<=12; i++) {
+    const chip = document.createElement('div'); chip.className = 'month-chip'; chip.innerText = i + '月';
+    chip.onclick = () => { chip.classList.toggle('selected'); state.selectedMonths.has(i) ? state.selectedMonths.delete(i) : state.selectedMonths.add(i); };
+    container.appendChild(chip);
+  }
+}
+function resetMonthSelection() { state.selectedMonths.clear(); document.querySelectorAll('.month-chip').forEach(c => c.classList.remove('selected')); }
+function fmtTime(m) { return `${m / 60} 小時`; }
+function goToStep(step) {
+  document.querySelectorAll('.step-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.step-dot').forEach(el => el.classList.remove('active'));
+  document.getElementById(`step-${step}`).classList.add('active');
+  for(let i=1; i<=step; i++) document.getElementById(`dot-${i}`).classList.add('active');
+  currentStep = step; if(step === 3) renderSetupDays();
+}
+function saveToLocal() {
+  const subs = [...document.querySelectorAll(".subject-row")].map(r => ({ n: r.querySelector(".sub-name").value, l: r.querySelector(".limit-input").value }));
+  localStorage.setItem('study_planner_subs', JSON.stringify(subs));
+  localStorage.setItem('study_planner_hours', document.getElementById('dailyHours').value);
+}
+function loadFromLocal() {
+  const subs = JSON.parse(localStorage.getItem('study_planner_subs') || '[]');
+  if(subs.length) { document.getElementById('subjects').innerHTML = ''; subs.forEach(s => addSubjectRow(s.n, s.l)); }
+  else { addSubjectRow("數學", 5); addSubjectRow("英文", 7); addSubjectRow("國文", 3); }
+  const hr = localStorage.getItem('study_planner_hours'); if(hr) document.getElementById('dailyHours').value = hr;
+}
+function validateStep1() {
+  const rows = [...document.querySelectorAll(".subject-row")];
+  if (!rows.length) { alert("❌ 請至少新增一個科目！"); return; }
+  saveToLocal(); goToStep(2);
+}
+function validateStep2() {
+  if (!state.selectedMonths.size) { alert("❌ 請至少選擇一個月份！"); return; }
+  const hr = parseFloat(document.getElementById("dailyHours").value);
+  if (isNaN(hr) || hr < 0.5 || (hr * 10) % 5 !== 0) { alert("❌ 小時需為 0.5 的倍數！"); return; }
+  saveToLocal(); goToStep(3);
+}
+function renderSetupDays() {
+  const container = document.getElementById("setupDays"); container.innerHTML = '';
+  const year = parseInt(yearSel.value); const sortedMonths = Array.from(state.selectedMonths).sort((a,b) => a - b);
+  sortedMonths.forEach(m => {
+    const daysInMonth = new Date(year, m, 0).getDate();
+    for(let d=1; d<=daysInMonth; d++) {
+      const dateStr = `${year}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const chip = document.createElement('div'); chip.className = `day-chip ${state.noStudy.has(dateStr)?'skip':''}`;
+      chip.innerText = dateStr; chip.onclick = () => { state.noStudy.has(dateStr) ? state.noStudy.delete(dateStr) : state.noStudy.add(dateStr); chip.classList.toggle('skip'); };
+      container.appendChild(chip);
+    }
+  });
+}
+function generatePlan() {
+  const dailyMin = parseFloat(document.getElementById("dailyHours").value) * 60;
+  const subs = [...document.querySelectorAll(".subject-row")].map(r => ({ name: r.querySelector(".sub-name").value.trim(), limit: parseInt(r.querySelector(".limit-input").value) })).filter(s => s.name);
+  const year = parseInt(yearSel.value); const sortedMonths = Array.from(state.selectedMonths).sort((a,b) => a - b);
+  let allDates = []; sortedMonths.forEach(m => { const daysInMonth = new Date(year, m, 0).getDate(); for(let d=1; d<=daysInMonth; d++) allDates.push(new Date(year, m - 1, d)); });
+  const activeDates = allDates.filter(d => !state.noStudy.has(d.toISOString().split('T')[0]));
+  if (!activeDates.length) { alert("❌ 錯誤：沒有讀書日期！"); return; }
+  state.totalMin = activeDates.length * dailyMin; state.doneMin = 0;
+  const weightSum = (subs.length * (subs.length + 1)) / 2;
+  subs.forEach((s, i) => s.remTarget = state.totalMin * ((subs.length - i) / weightSum));
+  globalSchedule = {}; const history = [];
+  activeDates.forEach(d => {
+    const k = d.toISOString().split('T')[0];
+    const avail = subs.filter(s => s.remTarget > 0 && history.filter(h => h.name === s.name && new Date(h.date) >= new Date(d.getTime() - 6*86400000)).length < s.limit).sort((a,b) => b.remTarget - a.remTarget).slice(0, 2);
+    if(!avail.length) avail.push(subs.sort((a,b) => b.remTarget - a.remTarget)[0]);
+    if(avail.length === 1) { const m = Math.min(dailyMin, Math.ceil(avail[0].remTarget)); globalSchedule[k] = [{n: avail[0].name, m}]; avail[0].remTarget -= m; history.push({date: k, name: avail[0].name}); }
+    else { let m1 = Math.round(dailyMin * (avail[0].remTarget/(avail[0].remTarget+avail[1].remTarget))); m1 = Math.round(m1 / 30) * 30 || 30; if(m1 >= dailyMin) m1 = dailyMin - 30; globalSchedule[k] = [{n: avail[0].name, m: m1}, {n: avail[1].name, m: dailyMin - m1}]; avail[0].remTarget -= m1; avail[1].remTarget -= (dailyMin - m1); history.push({date: k, name: avail[0].name}, {date: k, name: avail[1].name}); }
+  });
+  document.getElementById("resultArea").style.display = "block"; let html = "", lastMY = "";
+  allDates.forEach(date => {
+    const my = `${date.getFullYear()}年 ${date.getMonth()+1}月`; const k = date.toISOString().split('T')[0];
+    if(my !== lastMY) { if(lastMY) html += '</div></div>'; lastMY = my; html += `<div class="month-container"><h3 class="month-title">${my}</h3><div class="week-header"><div>日</div><div>一</div><div>二</div><div>三</div><div>四</div><div>五</div><div>六</div></div><div class="month-grid">`; for(let i=0; i<date.getDay(); i++) html += '<div class="day-cell" style="background:#f8fafc"></div>'; }
+    html += `<div class="day-cell"><b>${date.getDate()}</b>`; if(state.noStudy.has(k)) html += `<span style="color:#ef4444;font-size:10px;">休息</span>`; else html += (globalSchedule[k]||[]).map(t => `<div class="task" onclick="toggleTask(this, ${t.m})">${t.n}<br>${t.m/60}h</div>`).join(''); html += `</div>`;
+  });
+  document.getElementById("plan").innerHTML = html + "</div></div>"; document.getElementById("summary").innerHTML = `<b>📅 總時數：${fmtTime(state.totalMin)}</b>`;
+  updateProg(); window.scrollTo({ top: document.getElementById('resultArea').offsetTop, behavior: 'smooth' });
+}
+function exportToICS() {
+  let ics = ["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//StudyPlanner//TW","METHOD:PUBLISH"];
+  for (const [date, tasks] of Object.entries(globalSchedule)) {
+    const d = date.replace(/-/g, ""); ics.push("BEGIN:VEVENT",`DTSTART;VALUE=DATE:${d}`,`DTEND;VALUE=DATE:${d}`,`SUMMARY:讀書：${tasks.map(t => t.n).join(", ")}`,`DESCRIPTION:` + tasks.map(t => `- ${t.n}: ${t.m/60}h`).join("\\n"),"END:VEVENT");
+  }
+  ics.push("END:VCALENDAR"); const blob = new Blob([ics.join("\r\n")], { type: "text/calendar;charset=utf-8" });
+  const url = URL.createObjectURL(blob); const link = document.createElement("a"); link.href = url; link.download = "學習計畫.ics"; link.click();
+}
+function toggleTask(el, m) { el.classList.toggle('completed'); state.doneMin += el.classList.contains('completed') ? m : -m; updateProg(); }
+function updateProg() { const p = state.totalMin ? Math.round(state.doneMin/state.totalMin*100) : 0; document.getElementById("progressBar").style.width = p + "%"; document.getElementById("progressText").innerText = `進度：${p}% (${fmtTime(state.doneMin)} / ${fmtTime(state.totalMin)})`; }
+function addSubjectRow(n="", limit=7) {
+  const div = document.createElement('div'); div.className = 'subject-row'; div.draggable = true;
+  div.innerHTML = `<div class="drag-handle">☰</div><div class="priority-tag"></div><input type="text" class="sub-name" placeholder="科目" value="${n}"><div style="font-size:11px">週限 <input type="number" class="limit-input" value="${limit}" min="1" max="7"> 天</div><button onclick="this.parentElement.remove(); updateNumbers();">✕</button>`;
+  div.ondragstart = () => div.classList.add('dragging'); div.ondragend = () => { div.classList.remove('dragging'); updateNumbers(); };
+  document.getElementById("subjects").appendChild(div); updateNumbers();
+}
+document.getElementById('subjects').ondragover = e => { e.preventDefault(); const d = document.querySelector('.dragging'); const s = [...document.querySelectorAll('.subject-row:not(.dragging)')]; const n = s.find(sib => e.clientY <= sib.offsetTop + sib.offsetHeight / 2); document.getElementById('subjects').insertBefore(d, n); };
+function updateNumbers() { document.querySelectorAll('.priority-tag').forEach((tag, i) => tag.innerText = i + 1); }
+initMonthPicker(); loadFromLocal();
+</script>
+</body>
+</html>
